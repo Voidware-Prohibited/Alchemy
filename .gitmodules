@@ -1,0 +1,3 @@
+[submodule "Plugins/TransparentSplash"]
+	path = Plugins/TransparentSplash
+	url = ../TransparentSplash.git

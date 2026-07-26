@@ -4,6 +4,11 @@
 	"Category": "",
 	"Description": "",
 	"Modules": [
+        {
+          "Name": "AlchemyPreLoadingScreen",
+          "Type": "Runtime",
+          "LoadingPhase": "PreEarlyLoadingScreen"
+        },
 		{
 			"Name": "Alchemy",
 			"Type": "Runtime",
@@ -14,31 +19,16 @@
 		}
 	],
 	"Plugins": [
-		{
-			"Name": "ModelingToolsEditorMode",
-			"Enabled": true,
-			"TargetAllowList": [
-				"Editor"
-			]
-		},
+        {
+          "Name": "CommonUI",
+          "Enabled": true
+        },
 		{
 			"Name": "Landmass",
 			"Enabled": true
 		},
 		{
-			"Name": "InEditorDocumentation",
-			"Enabled": true,
-			"TargetAllowList": [
-				"Editor"
-			],
-			"PlatformAllowList": [
-				"Win64",
-				"Mac",
-				"Linux"
-			]
-		},
-		{
-			"Name": "AIAssistant",
+			"Name": "TransparentSplash",
 			"Enabled": true
 		}
 	]

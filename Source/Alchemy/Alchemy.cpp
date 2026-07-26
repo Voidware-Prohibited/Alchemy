@@ -1,4 +1,4 @@
-// Fill out your copyright notice in the Description page of Project Settings.
+// MIT
 
 #include "Alchemy.h"
 #include "Modules/ModuleManager.h"
