@@ -59,6 +59,8 @@ private:
 	FString TextTheme = "Default";
 	FString WindowTheme = "Default";
 	FString BackgroundImagePath;
+	TStrongObjectPtr<UTexture2D> LoadedBgTexture;
+	FSlateBrush BgBrush;
 	FColor ProgressBarColor = {FColor(0.0f, 0.0f, 0.0f, 1.0f)};
 	bool bAlwaysOnTop = true;
 	bool bAllowMinimize = false;

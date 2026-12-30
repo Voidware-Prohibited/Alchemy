@@ -8,7 +8,7 @@ public class AlchemyTarget : TargetRules
 	public AlchemyTarget(TargetInfo Target) : base(Target)
 	{
 		Type = TargetType.Game;
-		DefaultBuildSettings = BuildSettingsVersion.Latest;
+		DefaultBuildSettings = BuildSettingsVersion.V7;
 
 		ExtraModuleNames.AddRange(["Alchemy", "AlchemyPreLoadingScreen"]);
 	}

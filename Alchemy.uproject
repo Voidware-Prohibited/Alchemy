@@ -1,14 +1,14 @@
 {
 	"FileVersion": 3,
-	"EngineAssociation": "5.7",
+	"EngineAssociation": "5.8",
 	"Category": "",
 	"Description": "",
 	"Modules": [
-        {
-          "Name": "AlchemyPreLoadingScreen",
-          "Type": "Runtime",
-          "LoadingPhase": "PreEarlyLoadingScreen"
-        },
+		{
+			"Name": "AlchemyPreLoadingScreen",
+			"Type": "Runtime",
+			"LoadingPhase": "PreEarlyLoadingScreen"
+		},
 		{
 			"Name": "Alchemy",
 			"Type": "Runtime",
@@ -19,10 +19,10 @@
 		}
 	],
 	"Plugins": [
-        {
-          "Name": "CommonUI",
-          "Enabled": true
-        },
+		{
+			"Name": "CommonUI",
+			"Enabled": true
+		},
 		{
 			"Name": "Landmass",
 			"Enabled": true

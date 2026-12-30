@@ -6,6 +6,11 @@
 #include "Modules/ModuleManager.h"
 #include "Public/AlchemyPreLoadingScreenBase.h"
 #include "PreLoadScreenManager.h"
+#include "IPlatformFilePak.h"
+#include "HAL/PlatformFileManager.h"
+#include "Misc/PackageName.h"
+#include "Misc/ConfigCacheIni.h"
+#include "AssetRegistry/AssetRegistryModule.h"
 
 #define LOCTEXT_NAMESPACE "FAlchemyPreLoadingScreen"
 
@@ -24,6 +29,27 @@ void FAlchemyPreLoadingScreen::StartupModule()
     {
         return;
     }
+    
+    // 1. Read CLI config or direct -ThemePak= flag
+    TArray<FString> ThemePaks;
+    FString ConfigPath, DirectThemePak;
+
+    if (FParse::Value(FCommandLine::Get(), TEXT("InstallConfig="), ConfigPath) && FPaths::FileExists(ConfigPath))
+    {
+        FConfigFile CustomConfig;
+        CustomConfig.Read(ConfigPath);
+        CustomConfig.GetArray(TEXT("Installer"), TEXT("ThemePaks"), ThemePaks);
+    }
+    if (FParse::Value(FCommandLine::Get(), TEXT("ThemePak="), DirectThemePak))
+    {
+        ThemePaks.Add(DirectThemePak);
+    }
+
+    // 2. Mount theme paks with ascending PakOrder priority
+    for (int32 i = 0; i < ThemePaks.Num(); ++i)
+    {
+        MountThemePakEarly(ThemePaks[i], 100 + i);
+    }
 
     if (FPreLoadScreenManager* PreLoadScreenManager = FPreLoadScreenManager::Get())
     {
@@ -39,9 +65,42 @@ void FAlchemyPreLoadingScreen::StartupModule()
     }
 }
 
+bool FAlchemyPreLoadingScreen::MountThemePakEarly(const FString& PakPath, int32 PakOrder)
+{
+    if (!FPaths::FileExists(PakPath))
+    {
+        return false;
+    }
+
+    IPlatformFile& InnerPlatform = FPlatformFileManager::Get().GetPlatformFile();
+    FPakPlatformFile* PakPlatform = static_cast<FPakPlatformFile*>(
+        FPlatformFileManager::Get().FindPlatformFile(FPakPlatformFile::GetTypeName())
+    );
+
+    if (!PakPlatform)
+    {
+        PakPlatform = new FPakPlatformFile();
+        if (!PakPlatform->Initialize(&InnerPlatform, TEXT("")))
+        {
+            return false;
+        }
+        FPlatformFileManager::Get().SetPlatformFile(*PakPlatform);
+    }
+
+    const FString MountPoint = FPaths::ProjectContentDir();
+    if (!PakPlatform->Mount(*PakPath, PakOrder, *MountPoint))
+    {
+        return false;
+    }
+
+    FPackageName::RegisterMountPoint(TEXT("/Game/"), MountPoint);
+    return true;
+}
+
 void FAlchemyPreLoadingScreen::OnPreLoadScreenManagerCleanUp()
 {
     MyCustomPreloadScreen->CleanUp();
 }
+
 
 IMPLEMENT_MODULE(FAlchemyPreLoadingScreen, AlchemyPreLoadingScreen)

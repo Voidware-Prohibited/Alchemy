@@ -8,7 +8,9 @@ public class AlchemyPreLoadingScreen : ModuleRules
 	{
 		PCHUsage = PCHUsageMode.UseExplicitOrSharedPCHs;
 	
-		PublicDependencyModuleNames.AddRange(["Core", "CoreUObject", "Engine", "PreLoadScreen", "Slate", "SlateCore"]);
+		PublicDependencyModuleNames.AddRange(["Core", "CoreUObject", "Engine", "PreLoadScreen"]);
+		
+		PrivateDependencyModuleNames.AddRange(["PakFile", "Slate", "SlateCore", "InputCore", "AssetRegistry"]);
 		
 		// Uncomment if you are using online features
 		// PrivateDependencyModuleNames.Add("OnlineSubsystem");

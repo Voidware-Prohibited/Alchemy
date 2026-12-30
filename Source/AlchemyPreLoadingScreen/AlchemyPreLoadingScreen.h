@@ -14,5 +14,7 @@ public:
 private:
 	TSharedPtr<FAlchemyPreloadingScreenBase> MyCustomPreloadScreen;
 	void OnPreLoadScreenManagerCleanUp();
+	
+	bool MountThemePakEarly(const FString& PakPath, int32 PakOrder);
 };
 

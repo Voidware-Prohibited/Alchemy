@@ -63,8 +63,23 @@ void FAlchemyPreloadingScreenBase::Init()
 	// 	];
 	
 	FString TitleVal = TEXT("Default Title");
-	FString ImageVal = TEXT("/Game/UI/T_LoadingBg.T_LoadingBg");
 	FVector2D WindowSizeVal = {600.0f, 250.0f};
+	FString ImageVal = TEXT("/Game/UI/T_LoadingBg.T_LoadingBg");
+	
+	// Attempt to load override texture from mounted theme .pak; fall back to built-in default
+	UTexture2D* BgTex = LoadObject<UTexture2D>(nullptr, TEXT("/Game/Installer/Overrides/T_PreloadBG.T_PreloadBG"));
+	if (!BgTex)
+	{
+		BgTex = LoadObject<UTexture2D>(nullptr, TEXT("/Game/Installer/Defaults/T_DefaultPreloadBG.T_DefaultPreloadBG"));
+	}
+
+	if (BgTex)
+	{
+		// Prevent GC from collecting the texture during PreLoading phase
+		LoadedBgTexture.Reset(BgTex);
+		BgBrush.SetResourceObject(BgTex);
+		BgBrush.ImageSize = FVector2D(BgTex->GetSizeX(), BgTex->GetSizeY());
+	}
 
 	// Read custom settings from DefaultGame.Ini or a custom config file
 	if (GConfig)
@@ -94,6 +109,7 @@ void FAlchemyPreloadingScreenBase::Init()
 			.FillHeight(1.0f)
 			[
 				SNew(SImage)
+				.Image(&BgBrush)
 				// SNew(SBox)
 				// Note: Image resource needs a valid early-loaded Slate brush handle or loaded texture
 			]

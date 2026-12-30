@@ -8,7 +8,7 @@ public class Alchemy : ModuleRules
 	{
 		PCHUsage = PCHUsageMode.UseExplicitOrSharedPCHs;
 	
-		PublicDependencyModuleNames.AddRange(new string[] { "Core", "CoreUObject", "Engine", "DeveloperSettings", "InputCore", "EnhancedInput", "UMG", "CommonUI", "AlchemyPreLoadingScreen" });
+		PublicDependencyModuleNames.AddRange(new string[] { "Core", "CoreUObject", "Engine", "DeveloperSettings", "InputCore", "ApplicationCore", "EnhancedInput", "UMG", "CommonUI", "GameplayTags", "MediaAssets", "AlchemyPreLoadingScreen" });
 
 		PrivateDependencyModuleNames.AddRange(new string[] {  });
 

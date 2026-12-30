@@ -53,7 +53,8 @@ Enchantingly Interactive: Play, watch, and learn while you Install.
 > [!WARNING]
 > _Alchemy is under heavy development, including a rewrite to utilze GAS, Modular features and new technologies. Many features may not be finished or production-ready. Use at your own risk._
 
-- 1
+- Customizable Pre-Loading Slate Widget
+- Splash Image with Transparency Support
 
 
 ## Features In Development
@@ -64,7 +65,7 @@ Enchantingly Interactive: Play, watch, and learn while you Install.
 
 
 # Requirements
-- Unreal Engine 5.7 or later built from github Source Code
+- Unreal Engine 5.7 or later.
 - A working UE5 C++ Integrated Developement Environment(IDE)
      - Tested: Jetbrains Rider, VS Code, Visual Studio (Windows)
      - Untested: XCode (MacOS), Jetbrains Rider, VS Code, Visual Studio (Linux)
