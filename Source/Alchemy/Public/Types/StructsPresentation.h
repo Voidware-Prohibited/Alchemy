@@ -8,14 +8,14 @@
 
 /** Base polymorphic struct for presentation-specific assets and settings */
 USTRUCT(BlueprintType)
-struct FPhasePresentationConfig
+struct FAlchemyPresentationConfig
 {
     GENERATED_BODY()
-    virtual ~FPhasePresentationConfig() = default;
+    virtual ~FAlchemyPresentationConfig() = default;
 };
 
 USTRUCT(BlueprintType)
-struct FProgressWindowConfig : public FPhasePresentationConfig
+struct FAlchemyProgressConfig : public FAlchemyPresentationConfig
 {
     GENERATED_BODY()
 
@@ -27,7 +27,7 @@ struct FProgressWindowConfig : public FPhasePresentationConfig
 };
 
 USTRUCT(BlueprintType)
-struct FVideoPlaylistConfig : public FPhasePresentationConfig
+struct FAlchemyVideoPlaylistConfig : public FAlchemyPresentationConfig
 {
     GENERATED_BODY()
 
@@ -42,7 +42,7 @@ struct FVideoPlaylistConfig : public FPhasePresentationConfig
 };
 
 USTRUCT(BlueprintType)
-struct FSlideshowConfig : public FPhasePresentationConfig
+struct FAlchemySlideshowConfig : public FAlchemyPresentationConfig
 {
     GENERATED_BODY()
 
@@ -57,7 +57,7 @@ struct FSlideshowConfig : public FPhasePresentationConfig
 };
 
 USTRUCT(BlueprintType)
-struct FMiniGameConfig : public FPhasePresentationConfig
+struct FMiniGameConfig : public FAlchemyPresentationConfig
 {
     GENERATED_BODY()
 

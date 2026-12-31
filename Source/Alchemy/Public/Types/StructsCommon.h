@@ -13,9 +13,12 @@ struct FAlchemyInstallOptions
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite)
 	FString InstallDestinationDirectory;
-
+	
 	UPROPERTY(EditAnywhere, BlueprintReadWrite)
-	FString LauncherRelativeExecutable = TEXT("AlchemyLauncher.exe");
+	FString GameRelativeExecutableOverride;
+	
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	FString LauncherRelativeExecutableOverride;
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite)
 	bool bIsMacAppBundle = false;
@@ -31,4 +34,34 @@ struct FAlchemyInstallOptions
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite)
 	bool bLaunchWhenFinished = true;
+};
+
+USTRUCT(BlueprintType)
+struct FAlchemyWindowConfig
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Window")
+	FString WindowTitle = TEXT("Alchemy Installer");
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Window")
+	FIntPoint Size = FIntPoint(1024, 640);
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Window")
+	bool bCenterOnScreen = true;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Window")
+	bool bAlwaysOnTop = false;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Window")
+	bool bAllowResize = false;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Window")
+	bool bAllowMinimize = true;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Window")
+	bool bAllowMaximize = false;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Window")
+	bool bAllowClose = true;
 };

@@ -5,6 +5,17 @@
 #include "Misc/FileHelper.h"
 #include "HAL/PlatformFileManager.h"
 #include "HAL/PlatformProcess.h"
+#include "Engine/Engine.h"
+#include "Engine/GameViewportClient.h"
+#include "Widgets/SWindow.h"
+#include "GenericPlatform/GenericWindow.h"
+#include "GenericPlatform/GenericApplication.h"
+#include "PreLoadScreenManager.h"
+#include "Engine/Engine.h"
+#include "Engine/GameViewportClient.h"
+#include "Widgets/SWindow.h"
+#include "GenericPlatform/GenericWindow.h"
+#include "GenericPlatform/GenericApplication.h"
 #if PLATFORM_LINUX || PLATFORM_MAC
 #include <sys/stat.h>
 #endif
@@ -22,7 +33,160 @@
 #include <objbase.h>
 #include <shobjidl.h>
 #include "Windows/HideWindowsPlatformTypes.h"
+#elif PLATFORM_LINUX
+#include <X11/Xlib.h>
+#include <X11/Xatom.h>
+#elif PLATFORM_MAC
+#import <Cocoa/Cocoa.h>
 #endif
+
+void UAlchemyInstallerLibrary::ApplyPreLoadRenderWindowProperties(const FAlchemyWindowConfig& Config)
+{
+	if (FPreLoadScreenManager* PreLoadMgr = FPreLoadScreenManager::Get())
+	{
+		TSharedPtr<SWindow> RenderWindow = PreLoadMgr->GetRenderWindow();
+		ApplyWindowPropertiesToSWindow(RenderWindow, Config);
+	}
+}
+
+void UAlchemyInstallerLibrary::ApplyWindowProperties(const FAlchemyWindowConfig& Config)
+{
+#if WITH_EDITOR
+	if (GIsEditor)
+	{
+		return;
+	}
+#endif
+
+	if (GEngine && GEngine->GameViewport)
+	{
+		ApplyWindowPropertiesToSWindow(GEngine->GameViewport->GetWindow(), Config);
+	}
+}
+
+void UAlchemyInstallerLibrary::ApplyWindowPropertiesToSWindow(TSharedPtr<SWindow> TargetWindow, const FAlchemyWindowConfig& Config)
+{
+	if (!TargetWindow.IsValid())
+	{
+		return;
+	}
+
+	// 1. Slate Title, Mode, Resize Rule, Size, and Centering
+	if (!Config.WindowTitle.IsEmpty())
+	{
+		TargetWindow->SetTitle(FText::FromString(Config.WindowTitle));
+	}
+
+	TargetWindow->SetWindowMode(EWindowMode::Windowed);
+	TargetWindow->SetSizingRule(Config.bAllowResize ? ESizingRule::UserSized : ESizingRule::FixedSize);
+	TargetWindow->Resize(FVector2D(Config.Size.X, Config.Size.Y));
+
+	if (Config.bCenterOnScreen)
+	{
+		FDisplayMetrics DisplayMetrics;
+		FDisplayMetrics::RebuildDisplayMetrics(DisplayMetrics);
+		const FPlatformRect WorkArea = DisplayMetrics.PrimaryDisplayWorkAreaRect;
+		const float PosX = WorkArea.Left + ((WorkArea.Right - WorkArea.Left) - Config.Size.X) * 0.5f;
+		const float PosY = WorkArea.Top + ((WorkArea.Bottom - WorkArea.Top) - Config.Size.Y) * 0.5f;
+		TargetWindow->MoveWindowTo(FVector2D(PosX, PosY));
+	}
+
+	// 2. Slate Close Override (protects borderless and OS-bordered windows)
+	if (Config.bAllowClose)
+	{
+		TargetWindow->SetRequestDestroyWindowOverride(FRequestDestroyWindowOverride());
+	}
+	else
+	{
+		TargetWindow->SetRequestDestroyWindowOverride(
+			FRequestDestroyWindowOverride::CreateLambda([](const TSharedRef<SWindow>&) {})
+		);
+	}
+
+	// 3. Native OS Window Handle Adjustments
+	TSharedPtr<FGenericWindow> NativeWindow = TargetWindow->GetNativeWindow();
+	if (!NativeWindow.IsValid())
+	{
+		return;
+	}
+
+	void* OSHandle = NativeWindow->GetOSWindowHandle();
+	if (!OSHandle)
+	{
+		return;
+	}
+
+#if PLATFORM_WINDOWS
+	HWND Hwnd = static_cast<HWND>(OSHandle);
+
+	LONG_PTR Style = GetWindowLongPtr(Hwnd, GWL_STYLE);
+	Style = Config.bAllowMinimize ? (Style | WS_MINIMIZEBOX) : (Style & ~WS_MINIMIZEBOX);
+	Style = Config.bAllowMaximize ? (Style | WS_MAXIMIZEBOX) : (Style & ~WS_MAXIMIZEBOX);
+	Style = Config.bAllowResize   ? (Style | WS_THICKFRAME)  : (Style & ~WS_THICKFRAME);
+	SetWindowLongPtr(Hwnd, GWL_STYLE, Style);
+
+	if (HMENU SysMenu = GetSystemMenu(Hwnd, false))
+	{
+		EnableMenuItem(
+			SysMenu,
+			SC_CLOSE,
+			MF_BYCOMMAND | (Config.bAllowClose ? MF_ENABLED : (MF_DISABLED | MF_GRAYED))
+		);
+	}
+
+	HWND InsertAfter = Config.bAlwaysOnTop ? HWND_TOPMOST : HWND_NOTOPMOST;
+	SetWindowPos(Hwnd, InsertAfter, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_FRAMECHANGED);
+
+#elif PLATFORM_LINUX
+	Display* XDisplay = XOpenDisplay(nullptr);
+	if (XDisplay)
+	{
+		Window XWin = reinterpret_cast<Window>(OSHandle);
+
+		Atom WmState = XInternAtom(XDisplay, "_NET_WM_STATE", False);
+		Atom WmAbove = XInternAtom(XDisplay, "_NET_WM_STATE_ABOVE", False);
+
+		XEvent StateEvent = {};
+		StateEvent.xclient.type = ClientMessage;
+		StateEvent.xclient.window = XWin;
+		StateEvent.xclient.message_type = WmState;
+		StateEvent.xclient.format = 32;
+		StateEvent.xclient.data.l[0] = Config.bAlwaysOnTop ? 1 : 0;
+		StateEvent.xclient.data.l[1] = WmAbove;
+		XSendEvent(XDisplay, DefaultRootWindow(XDisplay), False, SubstructureRedirectMask | SubstructureNotifyMask, &StateEvent);
+
+		struct FMotifWmHints
+		{
+			unsigned long Flags;
+			unsigned long Functions;
+			unsigned long Decorations;
+			long InputMode;
+			unsigned long Status;
+		};
+
+		constexpr unsigned long MWM_HINTS_FUNCTIONS = (1L << 0);
+		constexpr unsigned long MWM_FUNC_RESIZE     = (1L << 1);
+		constexpr unsigned long MWM_FUNC_MOVE       = (1L << 2);
+		constexpr unsigned long MWM_FUNC_MINIMIZE   = (1L << 3);
+		constexpr unsigned long MWM_FUNC_MAXIMIZE   = (1L << 4);
+		constexpr unsigned long MWM_FUNC_CLOSE      = (1L << 5);
+
+		FMotifWmHints Hints = {};
+		Hints.Flags = MWM_HINTS_FUNCTIONS;
+		Hints.Functions = MWM_FUNC_MOVE;
+		if (Config.bAllowResize)   { Hints.Functions |= MWM_FUNC_RESIZE; }
+		if (Config.bAllowMinimize) { Hints.Functions |= MWM_FUNC_MINIMIZE; }
+		if (Config.bAllowMaximize) { Hints.Functions |= MWM_FUNC_MAXIMIZE; }
+		if (Config.bAllowClose)    { Hints.Functions |= MWM_FUNC_CLOSE; }
+
+		Atom MotifAtom = XInternAtom(XDisplay, "_MOTIF_WM_HINTS", False);
+		XChangeProperty(XDisplay, XWin, MotifAtom, MotifAtom, 32, PropModeReplace, reinterpret_cast<unsigned char*>(&Hints), 5);
+
+		XFlush(XDisplay);
+		XCloseDisplay(XDisplay);
+	}
+#endif
+}
 
 void UAlchemyInstallerLibrary::CopyGameFiles(FString Source, FString Destination) {
     AsyncTask(ENamedThreads::AnyBackgroundHiPriTask, [Source, Destination]() {
@@ -268,6 +432,7 @@ namespace PlatformIntegrationInternal
 	}
 #endif
 }
+
 
 // ============================================================================
 // 1. Cross-Platform Custom Protocol Registration

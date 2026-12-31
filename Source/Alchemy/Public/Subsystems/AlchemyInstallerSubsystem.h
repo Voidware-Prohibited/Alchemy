@@ -40,7 +40,7 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Alchemy|Installer")
 	void BeginInstallation(const FAlchemyInstallOptions& Options);
 
-	/** Advances to the next phase in the workflow (used for interactive phases or completion steps) */
+	/** Advances to the next phase in the workflow */
 	UFUNCTION(BlueprintCallable, Category = "Alchemy|Installer")
 	void AdvanceToNextPhase();
 
@@ -48,7 +48,7 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Alchemy|Installer")
 	void TransitionToPhase(EAlchemyInstallPhase TargetPhase);
 
-	/** Triggers Finalize launch or exits installer */
+	/** Launches the Aether Launcher (if enabled) or exits the installer */
 	UFUNCTION(BlueprintCallable, Category = "Alchemy|Installer")
 	void CompleteAndExit();
 
@@ -72,6 +72,8 @@ public:
 
 private:
 	void OnPostLoadMap(UWorld* LoadedWorld);
+	void ApplyBootPhasePresentation(const FAlchemyNonInteractivePhaseConfig& BootConfig, EAlchemyInstallPhase Phase);
+	void ApplyLoadingPhasePresentation(const FAlchemyLoadingPhaseConfig& LoadingConfig);
 	void ApplyPhasePresentation(const FAlchemyPhaseDefinition& PhaseDef);
 	void BlendToCameraAnchor(UWorld* World, const FGameplayTag& AnchorTag, float BlendTime);
 	void PushWidgetClass(TSoftClassPtr<UCommonActivatableWidget> WidgetSoftClass);
@@ -81,15 +83,21 @@ private:
 	void OnStage2BundleLoaded();
 
 	// Stage 3: Phase Workers (Background Tasks)
-	void ExecuteInstallPrereqsPhase();
+	void ExecuteInstallPrerequisitesPhase();
 	void ExecuteInstallPaksPhase();
 	void ExecuteFinalizePhase();
 
 	void ReportProgressThreadSafe(float Progress, const FString& Status);
 	void ReportFailureThreadSafe(const FString& Error);
 
+	FString ResolveGameExecutablePath() const;
+	FString ResolveLauncherExecutablePath() const;
+
 	const FAlchemyPhaseDefinition* FindPhaseDefinition(EAlchemyInstallPhase Phase) const;
-	TSoftClassPtr<UCommonActivatableWidget> ResolvePresentationWidget(EAlchemyPresentationMode Mode, const FInstancedStruct& Config, TSoftClassPtr<UCommonActivatableWidget> FallbackWidget) const;
+	TSoftClassPtr<UCommonActivatableWidget> ResolvePresentationWidget(
+		EAlchemyPresentationMode Mode,
+		const FInstancedStruct& Config,
+		TSoftClassPtr<UCommonActivatableWidget> FallbackWidget) const;
 
 	UPROPERTY()
 	TObjectPtr<UAlchemyInstallerWorkflowDataAsset> WorkflowAsset;

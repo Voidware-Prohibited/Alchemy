@@ -4,6 +4,7 @@
 
 #include "CoreMinimal.h"
 #include "Kismet/BlueprintFunctionLibrary.h"
+#include "Types/StructsCommon.h"
 #include "AlchemyInstallerLibrary.generated.h"
 
 /**
@@ -23,7 +24,13 @@ public:
 	
 	UFUNCTION(BlueprintCallable)
 	void FinalizeUnixBinary(const FString& AppOrBinaryPath, bool bIsMacAppBundle);
-	
+
+	static void ApplyPreLoadRenderWindowProperties(const FAlchemyWindowConfig& Config);
+	/** Configures main viewport window dimensions, topmost state, and title-bar buttons (minimize, maximize, resize, close). */
+	UFUNCTION(BlueprintCallable, Category = "Alchemy|Window")
+	static void ApplyWindowProperties(const FAlchemyWindowConfig& Config);
+	static void ApplyWindowPropertiesToSWindow(TSharedPtr<SWindow> TargetWindow, const FAlchemyWindowConfig& Config);
+
 	// ========================================================================
 	// Installation & Registration
 	// ========================================================================

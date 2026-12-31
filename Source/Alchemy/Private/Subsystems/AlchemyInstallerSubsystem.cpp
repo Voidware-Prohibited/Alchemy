@@ -1,9 +1,5 @@
-﻿// Fill out your copyright notice in the Description page of Project Settings.
-
-
-#include "Subsystems/AlchemyInstallerSubsystem.h"
+﻿#include "Subsystems/AlchemyInstallerSubsystem.h"
 #include "BlueprintFunctionLibraries/AlchemyInstallerLibrary.h"
-#include "Types/StructsPresentation.h"
 #include "Engine/AssetManager.h"
 #include "Kismet/GameplayStatics.h"
 #include "GameFramework/PlayerController.h"
@@ -14,6 +10,8 @@
 #include "Misc/Paths.h"
 #include "Misc/CommandLine.h"
 #include "Tasks/Task.h"
+#include "Types/StructsCommon.h"
+#include "Types/StructsPresentation.h"
 
 void UAlchemyInstallerSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 {
@@ -36,18 +34,20 @@ void UAlchemyInstallerSubsystem::RegisterRootWidgetStack(UCommonActivatableWidge
 {
 	RootWidgetStack = InWidgetStack;
 
-	// If workflow already started before UI mounted, immediately render current phase widget
-	if (WorkflowAsset)
+	if (!WorkflowAsset)
 	{
-		if (CurrentPhase == EAlchemyInstallPhase::Loading)
-		{
-			PushWidgetClass(WorkflowAsset->LoadingPhaseWidgetClass);
-		}
-		else if (const FAlchemyPhaseDefinition* Def = FindPhaseDefinition(CurrentPhase))
-		{
-			ApplyPhasePresentation(*Def);
-		}
+		return;
 	}
+
+	if (CurrentPhase == EAlchemyInstallPhase::Loading)
+	{
+		ApplyLoadingPhasePresentation(WorkflowAsset->LoadingConfig);
+	}
+	else if (const FAlchemyPhaseDefinition* Def = FindPhaseDefinition(CurrentPhase))
+	{
+		ApplyPhasePresentation(*Def);
+	}
+
 }
 
 void UAlchemyInstallerSubsystem::StartWorkflow(UAlchemyInstallerWorkflowDataAsset* InWorkflowAsset)
@@ -59,7 +59,7 @@ void UAlchemyInstallerSubsystem::StartWorkflow(UAlchemyInstallerWorkflowDataAsse
 	}
 
 	WorkflowAsset = InWorkflowAsset;
-	bIsUnattended = WorkflowAsset->bDefaultUnattended || FParse::Param(FCommandLine::Get(), TEXT("unattended"));
+	bIsUnattended = WorkflowAsset->bGlobalUnattendedMode || FParse::Param(FCommandLine::Get(), TEXT("unattended"));
 
 	// Parse optional CLI overrides for unattended installs
 	FParse::Value(FCommandLine::Get(), TEXT("-source="), InstallOptions.SourcePayloadDirectory);
@@ -74,12 +74,9 @@ void UAlchemyInstallerSubsystem::StartWorkflow(UAlchemyInstallerWorkflowDataAsse
 		InstallOptions.InstallDestinationDirectory = FPaths::Combine(FPlatformProcess::UserDir(), WorkflowAsset->AppDisplayName);
 	}
 
-	// Enter Stage 2: Styled Loading Phase
+	// Enter Stage 2: Styled Loading Phase using LoadingConfig
 	CurrentPhase = EAlchemyInstallPhase::Loading;
-	if (RootWidgetStack.IsValid() && !WorkflowAsset->LoadingPhaseWidgetClass.IsNull())
-	{
-		PushWidgetClass(WorkflowAsset->LoadingPhaseWidgetClass);
-	}
+	ApplyLoadingPhasePresentation(WorkflowAsset->LoadingConfig);
 
 	StartStage2BundleLoad();
 }
@@ -96,7 +93,6 @@ void UAlchemyInstallerSubsystem::StartStage2BundleLoad()
 		FStreamableDelegate::CreateUObject(this, &UAlchemyInstallerSubsystem::OnStage2BundleLoaded)
 	);
 
-	// If all assets were already in memory or bundle was empty, fire immediately
 	if (!Stage2BundleHandle.IsValid() || Stage2BundleHandle->HasLoadCompleted())
 	{
 		OnStage2BundleLoaded();
@@ -109,7 +105,6 @@ void UAlchemyInstallerSubsystem::OnStage2BundleLoaded()
 
 	if (bIsUnattended)
 	{
-		// Unattended mode: skip Home prompt and engage background presentation from Loading -> Finalize
 		bBackgroundPresentationActive = true;
 		BeginInstallation(InstallOptions);
 	}
@@ -125,7 +120,7 @@ void UAlchemyInstallerSubsystem::BeginInstallation(const FAlchemyInstallOptions&
 
 	if (InstallOptions.bInstallPrerequisites)
 	{
-		TransitionToPhase(EAlchemyInstallPhase::InstallPrereqs);
+		TransitionToPhase(EAlchemyInstallPhase::InstallPrerequisites);
 	}
 	else
 	{
@@ -141,12 +136,12 @@ void UAlchemyInstallerSubsystem::AdvanceToNextPhase()
 		TransitionToPhase(EAlchemyInstallPhase::Loading);
 		break;
 	case EAlchemyInstallPhase::Loading:
-		TransitionToPhase(bIsUnattended ? EAlchemyInstallPhase::InstallPrereqs : EAlchemyInstallPhase::Home);
+		TransitionToPhase(bIsUnattended ? EAlchemyInstallPhase::InstallPrerequisites : EAlchemyInstallPhase::Home);
 		break;
 	case EAlchemyInstallPhase::Home:
 		BeginInstallation(InstallOptions);
 		break;
-	case EAlchemyInstallPhase::InstallPrereqs:
+	case EAlchemyInstallPhase::InstallPrerequisites:
 		TransitionToPhase(EAlchemyInstallPhase::InstallPaks);
 		break;
 	case EAlchemyInstallPhase::InstallPaks:
@@ -165,8 +160,26 @@ void UAlchemyInstallerSubsystem::TransitionToPhase(EAlchemyInstallPhase TargetPh
 {
 	CurrentPhase = TargetPhase;
 
-	// Activate shared background presentation (Video, Slideshow, MiniGame, or Progress) from Prereqs -> Finalize
-	if (TargetPhase == EAlchemyInstallPhase::InstallPrereqs || TargetPhase == EAlchemyInstallPhase::InstallPaks)
+	if (TargetPhase == EAlchemyInstallPhase::PreLoading)
+	{
+		if (WorkflowAsset)
+		{
+			UAlchemyInstallerLibrary::ApplyPreLoadRenderWindowProperties(WorkflowAsset->PreLoadingConfig.WindowConfig);
+		}
+		return;
+	}
+
+	if (TargetPhase == EAlchemyInstallPhase::Loading)
+	{
+		if (WorkflowAsset)
+		{
+			ApplyLoadingPhasePresentation(WorkflowAsset->LoadingConfig);
+		}
+		return;
+	}
+
+
+	if (TargetPhase == EAlchemyInstallPhase::InstallPrerequisites || TargetPhase == EAlchemyInstallPhase::InstallPaks)
 	{
 		bBackgroundPresentationActive = true;
 	}
@@ -194,13 +207,11 @@ void UAlchemyInstallerSubsystem::TransitionToPhase(EAlchemyInstallPhase TargetPh
 		return;
 	}
 
-	// Same-level transition (or widget-only)
 	ApplyPhasePresentation(EffectiveDef);
 
-	// Kick off background installation tasks for automated phases
-	if (TargetPhase == EAlchemyInstallPhase::InstallPrereqs)
+	if (TargetPhase == EAlchemyInstallPhase::InstallPrerequisites)
 	{
-		ExecuteInstallPrereqsPhase();
+		ExecuteInstallPrerequisitesPhase();
 	}
 	else if (TargetPhase == EAlchemyInstallPhase::InstallPaks)
 	{
@@ -224,9 +235,9 @@ void UAlchemyInstallerSubsystem::OnPostLoadMap(UWorld* LoadedWorld)
 
 	ApplyPhasePresentation(PhaseToApply);
 
-	if (PhaseToApply.Phase == EAlchemyInstallPhase::InstallPrereqs)
+	if (PhaseToApply.Phase == EAlchemyInstallPhase::InstallPrerequisites)
 	{
-		ExecuteInstallPrereqsPhase();
+		ExecuteInstallPrerequisitesPhase();
 	}
 	else if (PhaseToApply.Phase == EAlchemyInstallPhase::InstallPaks)
 	{
@@ -236,6 +247,38 @@ void UAlchemyInstallerSubsystem::OnPostLoadMap(UWorld* LoadedWorld)
 	{
 		ExecuteFinalizePhase();
 	}
+}
+
+void UAlchemyInstallerSubsystem::ApplyBootPhasePresentation(const FAlchemyNonInteractivePhaseConfig& BootConfig, EAlchemyInstallPhase Phase)
+{
+	TSoftClassPtr<UCommonActivatableWidget> WidgetToPush = ResolvePresentationWidget(
+		BootConfig.DisplayMode,
+		BootConfig.DisplayPayload,BootConfig.DisplayWidgetClass
+	);
+
+	PushWidgetClass(WidgetToPush);
+
+	FAlchemyPhaseDefinition BroadcastDef;
+	BroadcastDef.Phase = Phase;
+	BroadcastDef.bIsInteractive = false;
+	BroadcastDef.PhaseWidgetClass = BootConfig.DisplayWidgetClass;
+	BroadcastDef.PresentationMode = BootConfig.DisplayMode;
+	BroadcastDef.PresentationConfig = BootConfig.DisplayPayload;
+	OnPhaseChanged.Broadcast(Phase, BroadcastDef);
+}
+
+void UAlchemyInstallerSubsystem::ApplyLoadingPhasePresentation(const FAlchemyLoadingPhaseConfig& LoadingConfig)
+{
+	UAlchemyInstallerLibrary::ApplyWindowProperties(LoadingConfig.WindowConfig);
+	PushWidgetClass(LoadingConfig.LoadingWidgetClass);
+
+	FAlchemyPhaseDefinition BroadcastDef;
+	BroadcastDef.Phase = EAlchemyInstallPhase::Loading;
+	BroadcastDef.bIsInteractive = false;
+	BroadcastDef.WindowConfig = LoadingConfig.WindowConfig;
+	BroadcastDef.PhaseWidgetClass = LoadingConfig.LoadingWidgetClass;
+	BroadcastDef.PresentationMode = EAlchemyPresentationMode::StandardUI;
+	OnPhaseChanged.Broadcast(EAlchemyInstallPhase::Loading, BroadcastDef);
 }
 
 void UAlchemyInstallerSubsystem::ApplyPhasePresentation(const FAlchemyPhaseDefinition& PhaseDef)
@@ -248,13 +291,10 @@ void UAlchemyInstallerSubsystem::ApplyPhasePresentation(const FAlchemyPhaseDefin
 		}
 	}
 
-	// Determine whether to use phase-specific UI or shared background install presentation
 	TSoftClassPtr<UCommonActivatableWidget> WidgetToPush = PhaseDef.PhaseWidgetClass;
 
-	if (bBackgroundPresentationActive && WorkflowAsset && PhaseDef.Phase >= EAlchemyInstallPhase::InstallPrereqs)
+	if (bBackgroundPresentationActive && WorkflowAsset && PhaseDef.Phase >= EAlchemyInstallPhase::InstallPrerequisites)
 	{
-		// Keep continuous Video/Slideshow/MiniGame/Progress UI running across Prereqs -> Finalize
-		// unless Finalize explicitly defines an interactive completion widget
 		const bool bKeepContinuousPresentation =
 			(PhaseDef.Phase != EAlchemyInstallPhase::Finalize) ||
 			bIsUnattended ||
@@ -331,7 +371,7 @@ void UAlchemyInstallerSubsystem::PushWidgetClass(TSoftClassPtr<UCommonActivatabl
 // Stage 3: Background Execution Phases (Using UAlchemyInstallerLibrary)
 // ============================================================================
 
-void UAlchemyInstallerSubsystem::ExecuteInstallPrereqsPhase()
+void UAlchemyInstallerSubsystem::ExecuteInstallPrerequisitesPhase()
 {
 	if (bWorkerRunning.exchange(true))
 	{
@@ -339,7 +379,6 @@ void UAlchemyInstallerSubsystem::ExecuteInstallPrereqsPhase()
 	}
 
 	const FString PrereqDir = FPaths::Combine(InstallOptions.SourcePayloadDirectory, TEXT("Prerequisites"));
-
 	ReportProgressThreadSafe(0.05f, TEXT("Checking prerequisites..."));
 
 	UE::Tasks::Launch(UE_SOURCE_LOCATION, [this, PrereqDir]()
@@ -386,7 +425,6 @@ void UAlchemyInstallerSubsystem::ExecuteInstallPaksPhase()
 		UAlchemyInstallerLibrary* TempLib = NewObject<UAlchemyInstallerLibrary>();
 		TempLib->CopyGameFiles(SourceDir, DestDir);
 
-		// Verify all copied .pak files using UAlchemyInstallerLibrary::CalculatePakHash
 		TArray<FString> CopiedPaks;
 		IFileManager::Get().FindFilesRecursive(CopiedPaks, *DestDir, TEXT("*.pak"), true, false);
 
@@ -418,44 +456,72 @@ void UAlchemyInstallerSubsystem::ExecuteFinalizePhase()
 	}
 
 	const FAlchemyInstallOptions Opts = InstallOptions;
+	const FString FullGamePath = ResolveGameExecutablePath();
+	const FString FullLauncherPath = ResolveLauncherExecutablePath();
+
 	const FString AppName = WorkflowAsset ? WorkflowAsset->AppDisplayName : TEXT("Alchemy");
-	const FString Scheme = WorkflowAsset ? WorkflowAsset->ProtocolScheme : TEXT("alchemy");
+	const FString GameScheme = WorkflowAsset ? WorkflowAsset->GameProtocolScheme : TEXT("alchemy");
+	const FString GameDesc = WorkflowAsset ? WorkflowAsset->GameProtocolDescription : TEXT("Alchemy Game Direct Launch Protocol");
+	const FString LauncherScheme = WorkflowAsset ? WorkflowAsset->LauncherProtocolScheme : TEXT("aether");
+	const FString LauncherDesc = WorkflowAsset ? WorkflowAsset->LauncherProtocolDescription : TEXT("Aether Launcher Navigation Protocol");
 	const FString Ext = WorkflowAsset ? WorkflowAsset->FileExtension : TEXT(".alchemyreplay");
 	const FString ProgId = WorkflowAsset ? WorkflowAsset->FileProgId : TEXT("Alchemy.ReplayFile");
 	const FString Mime = WorkflowAsset ? WorkflowAsset->FileMimeType : TEXT("application/x-alchemy-replay");
 
-	ReportProgressThreadSafe(0.90f, TEXT("Registering OS integration and shortcuts..."));
+	ReportProgressThreadSafe(0.90f, TEXT("Registering OS protocols, associations, and shortcuts..."));
 
-	UE::Tasks::Launch(UE_SOURCE_LOCATION, [this, Opts, AppName, Scheme, Ext, ProgId, Mime]()
+	UE::Tasks::Launch(UE_SOURCE_LOCATION, [this, Opts, FullGamePath, FullLauncherPath, AppName, GameScheme, GameDesc, LauncherScheme, LauncherDesc, Ext, ProgId, Mime]()
 	{
-		const FString FullLauncherPath = FPaths::ConvertRelativePathToFull(
-			FPaths::Combine(Opts.InstallDestinationDirectory, Opts.LauncherRelativeExecutable)
-		);
-
-		// 1. Set executable permissions / strip quarantine on Linux & macOS
 		UAlchemyInstallerLibrary* TempLib = NewObject<UAlchemyInstallerLibrary>();
-		TempLib->FinalizeUnixBinary(FullLauncherPath, Opts.bIsMacAppBundle);
 
-		// 2. Register URI protocol & file associations pointing to the launcher
-		if (Opts.bRegisterProtocolAndAssociations)
+		// 1. Set executable permissions / strip quarantine on Linux & macOS for both binaries
+		if (FPaths::FileExists(FullGamePath) || FPaths::DirectoryExists(FullGamePath))
 		{
-			UAlchemyInstallerLibrary::RegisterCustomProtocol(
-				Scheme,
-				FString::Printf(TEXT("%s Protocol"), *AppName),
-				FullLauncherPath
-			);
-
-			UAlchemyInstallerLibrary::RegisterFileAssociation(
-				Ext,
-				ProgId,
-				Mime,
-				FString::Printf(TEXT("%s File"), *AppName),
-				FullLauncherPath
-			);
+			TempLib->FinalizeUnixBinary(FullGamePath, Opts.bIsMacAppBundle);
+		}
+		if (FPaths::FileExists(FullLauncherPath) || FPaths::DirectoryExists(FullLauncherPath))
+		{
+			TempLib->FinalizeUnixBinary(FullLauncherPath, Opts.bIsMacAppBundle);
 		}
 
-		// 3. Create Desktop Shortcut
-		if (Opts.bCreateDesktopShortcut)
+		// 2. Register Dual URI Protocols & File Associations
+		if (Opts.bRegisterProtocolAndAssociations)
+		{
+			// Protocol 1: Game direct launch (e.g., alchemy://join?ip=...)
+			if (!GameScheme.IsEmpty() && !FullGamePath.IsEmpty())
+			{
+				UAlchemyInstallerLibrary::RegisterCustomProtocol(
+					GameScheme,
+					GameDesc,
+					FullGamePath
+				);
+			}
+
+			// Protocol 2: Aether Launcher navigation (e.g., aether://section/subsection)
+			if (!LauncherScheme.IsEmpty() && !FullLauncherPath.IsEmpty())
+			{
+				UAlchemyInstallerLibrary::RegisterCustomProtocol(
+					LauncherScheme,
+					LauncherDesc,
+					FullLauncherPath
+				);
+			}
+
+			// File Association bound to Aether Launcher
+			if (!Ext.IsEmpty() && !FullLauncherPath.IsEmpty())
+			{
+				UAlchemyInstallerLibrary::RegisterFileAssociation(
+					Ext,
+					ProgId,
+					Mime,
+					FString::Printf(TEXT("%s File"), *AppName),
+					FullLauncherPath
+				);
+			}
+		}
+
+		// 3. Create Desktop Shortcut pointing to Aether Launcher
+		if (Opts.bCreateDesktopShortcut && !FullLauncherPath.IsEmpty())
 		{
 			UAlchemyInstallerLibrary::CreateDesktopShortcut(
 				AppName,
@@ -468,7 +534,6 @@ void UAlchemyInstallerSubsystem::ExecuteFinalizePhase()
 		ReportProgressThreadSafe(1.0f, TEXT("Installation complete."));
 		bWorkerRunning.store(false);
 
-		// Auto-advance to exit/launch if unattended or non-interactive Finalize
 		const FAlchemyPhaseDefinition* FinalDef = FindPhaseDefinition(EAlchemyInstallPhase::Finalize);
 		if (bIsUnattended || (FinalDef && !FinalDef->bIsInteractive))
 		{
@@ -479,11 +544,9 @@ void UAlchemyInstallerSubsystem::ExecuteFinalizePhase()
 
 void UAlchemyInstallerSubsystem::CompleteAndExit()
 {
-	const FString FullLauncherPath = FPaths::ConvertRelativePathToFull(
-		FPaths::Combine(InstallOptions.InstallDestinationDirectory, InstallOptions.LauncherRelativeExecutable)
-	);
+	const FString FullLauncherPath = ResolveLauncherExecutablePath();
 
-	if (InstallOptions.bLaunchWhenFinished && FPaths::FileExists(FullLauncherPath))
+	if (InstallOptions.bLaunchWhenFinished && (FPaths::FileExists(FullLauncherPath) || FPaths::DirectoryExists(FullLauncherPath)))
 	{
 		UAlchemyInstallerLibrary::LaunchExternalLauncher(FullLauncherPath, TEXT(""), true);
 	}
@@ -499,14 +562,12 @@ void UAlchemyInstallerSubsystem::CompleteAndExit()
 
 void UAlchemyInstallerSubsystem::Tick(float DeltaTime)
 {
-	// Poll Stage 2 bundle loading progress during Loading phase
 	if (CurrentPhase == EAlchemyInstallPhase::Loading && Stage2BundleHandle.IsValid() && Stage2BundleHandle->IsLoadingInProgress())
 	{
 		const float LoadPct = Stage2BundleHandle->GetProgress();
 		OnProgressUpdated.Broadcast(LoadPct, FText::Format(NSLOCTEXT("Alchemy", "LoadingTheme", "Loading theme assets ({0}%)..."), FMath::RoundToInt(LoadPct * 100.0f)));
 	}
 
-	// Marshal background worker progress & phase transitions cleanly onto the GameThread
 	FString StatusCopy;
 	FString ErrorCopy;
 	bool bShouldBroadcastProgress = false;
@@ -563,16 +624,31 @@ void UAlchemyInstallerSubsystem::ReportFailureThreadSafe(const FString& Error)
 	PendingErrorText = Error;
 }
 
+FString UAlchemyInstallerSubsystem::ResolveGameExecutablePath() const
+{
+	const FString RelPath = !InstallOptions.GameRelativeExecutableOverride.IsEmpty()
+		? InstallOptions.GameRelativeExecutableOverride
+		: (WorkflowAsset ? WorkflowAsset->GameRelativeExecutable : TEXT("Alchemy/Binaries/Win64/AlchemyClient.exe"));
+
+	return RelPath.IsEmpty()
+		? FString()
+		: FPaths::ConvertRelativePathToFull(FPaths::Combine(InstallOptions.InstallDestinationDirectory, RelPath));
+}
+
+FString UAlchemyInstallerSubsystem::ResolveLauncherExecutablePath() const
+{
+	const FString RelPath = !InstallOptions.LauncherRelativeExecutableOverride.IsEmpty()
+		? InstallOptions.LauncherRelativeExecutableOverride
+		: (WorkflowAsset ? WorkflowAsset->LauncherRelativeExecutable : TEXT("Aether/AetherLauncher.exe"));
+
+	return RelPath.IsEmpty()
+		? FString()
+		: FPaths::ConvertRelativePathToFull(FPaths::Combine(InstallOptions.InstallDestinationDirectory, RelPath));
+}
+
 const FAlchemyPhaseDefinition* UAlchemyInstallerSubsystem::FindPhaseDefinition(EAlchemyInstallPhase Phase) const
 {
-	if (!WorkflowAsset)
-	{
-		return nullptr;
-	}
-	return WorkflowAsset->Phases.FindByPredicate([Phase](const FAlchemyPhaseDefinition& Def)
-	{
-		return Def.Phase == Phase;
-	});
+	return WorkflowAsset ? WorkflowAsset->WorkflowPhases.Find(Phase) : nullptr;
 }
 
 TSoftClassPtr<UCommonActivatableWidget> UAlchemyInstallerSubsystem::ResolvePresentationWidget(
@@ -583,19 +659,19 @@ TSoftClassPtr<UCommonActivatableWidget> UAlchemyInstallerSubsystem::ResolvePrese
 	switch (Mode)
 	{
 	case EAlchemyPresentationMode::ProgressOnly:
-		if (const FProgressWindowConfig* Cfg = Config.GetPtr<FProgressWindowConfig>())
+		if (const FAlchemyProgressConfig* Cfg = Config.GetPtr<FAlchemyProgressConfig>())
 		{
 			return !Cfg->ProgressWidgetClass.IsNull() ? Cfg->ProgressWidgetClass : FallbackWidget;
 		}
 		break;
 	case EAlchemyPresentationMode::VideoPlaylist:
-		if (const FVideoPlaylistConfig* Cfg = Config.GetPtr<FVideoPlaylistConfig>())
+		if (const FAlchemyVideoPlaylistConfig* Cfg = Config.GetPtr<FAlchemyVideoPlaylistConfig>())
 		{
 			return !Cfg->OverlayProgressWidget.IsNull() ? Cfg->OverlayProgressWidget : FallbackWidget;
 		}
 		break;
 	case EAlchemyPresentationMode::Slideshow:
-		if (const FSlideshowConfig* Cfg = Config.GetPtr<FSlideshowConfig>())
+		if (const FAlchemySlideshowConfig* Cfg = Config.GetPtr<FAlchemySlideshowConfig>())
 		{
 			return !Cfg->OverlayProgressWidget.IsNull() ? Cfg->OverlayProgressWidget : FallbackWidget;
 		}
